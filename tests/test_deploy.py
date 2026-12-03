@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -133,6 +134,7 @@ class DeploymentPolicyTests(unittest.TestCase):
             secret = root / "secrets" / "cloudflared-token"
             secret.parent.mkdir()
             secret.write_text("test-token", encoding="utf-8")
+            secret.chmod(0o600)
             result = type("Result", (), {"stdout": json.dumps(valid_config())})()
 
             with patch("deploy.check_compose.subprocess.run", return_value=result) as run:
@@ -140,6 +142,19 @@ class DeploymentPolicyTests(unittest.TestCase):
 
             self.assertEqual(run.call_args.kwargs["cwd"], root)
             self.assertEqual(run.call_args.args[0], ["docker", "compose", "config", "--format", "json"])
+
+    @unittest.skipIf(os.name == "nt", "Unix file permission bits are not available on Windows")
+    def test_preflight_rejects_group_or_other_readable_tunnel_token(self):
+        with TemporaryDirectory() as directory:
+            secret = Path(directory) / "secrets" / "cloudflared-token"
+            secret.parent.mkdir()
+            secret.write_text("test-token", encoding="utf-8")
+            secret.chmod(0o644)
+
+            with patch("deploy.check_compose.subprocess.run") as run:
+                self.assertEqual(main(Path(directory)), 1)
+
+            run.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -92,6 +93,9 @@ def main(repository_root: Path = REPOSITORY_ROOT) -> int:
     secret_path = repository_root / "secrets" / "cloudflared-token"
     if not secret_path.is_file() or not secret_path.read_bytes().strip():
         print("Missing non-empty secrets/cloudflared-token file.", file=sys.stderr)
+        return 1
+    if os.name != "nt" and stat.S_IMODE(secret_path.stat().st_mode) & 0o177:
+        print("secrets/cloudflared-token must be private and non-executable (mode 0600 or 0400).", file=sys.stderr)
         return 1
     try:
         result = subprocess.run(
